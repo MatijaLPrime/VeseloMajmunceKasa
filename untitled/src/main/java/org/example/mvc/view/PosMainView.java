@@ -13,10 +13,12 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
+import lombok.Getter;
 import org.example.mvc.model.Article;
 import org.example.mvc.model.Category;
 import org.example.mvc.model.User;
 
+@Getter
 public class PosMainView extends JPanel {
     private final JComboBox<String> categoryFilter = new JComboBox<>();
     private final DefaultTableModel drinksModel = new DefaultTableModel(
@@ -44,6 +46,7 @@ public class PosMainView extends JPanel {
     private final JButton removeItemButton = new JButton("Remove");
     private final JButton completeSaleButton = new JButton("Complete Sale");
     private final JButton restockButton = new JButton("Restock +10");
+    private final JButton manageMenuButton = new JButton("Manage Menu");
     private final JButton logoutButton = new JButton("Logout");
 
     public PosMainView() {
@@ -70,6 +73,7 @@ public class PosMainView extends JPanel {
         filterPanel.add(categoryFilter);
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        actionPanel.add(manageMenuButton);
         actionPanel.add(restockButton);
         actionPanel.add(logoutButton);
 
@@ -143,6 +147,7 @@ public class PosMainView extends JPanel {
 
     public void applyRolePermissions(User user) {
         boolean canManage = user != null && user.canManageInventory();
+        manageMenuButton.setVisible(canManage);
         restockButton.setVisible(canManage);
     }
 
@@ -161,35 +166,7 @@ public class PosMainView extends JPanel {
         return row >= 0 ? (Long) ticketModel.getValueAt(row, 0) : null;
     }
 
-    public DefaultTableModel getTicketModel() {
-        return ticketModel;
-    }
-
     public void setTotal(double total) {
         totalLabel.setText(String.format("Total: %.2f", total));
-    }
-
-    public JComboBox<String> getCategoryFilter() {
-        return categoryFilter;
-    }
-
-    public JButton getAddToTicketButton() {
-        return addToTicketButton;
-    }
-
-    public JButton getRemoveItemButton() {
-        return removeItemButton;
-    }
-
-    public JButton getCompleteSaleButton() {
-        return completeSaleButton;
-    }
-
-    public JButton getRestockButton() {
-        return restockButton;
-    }
-
-    public JButton getLogoutButton() {
-        return logoutButton;
     }
 }

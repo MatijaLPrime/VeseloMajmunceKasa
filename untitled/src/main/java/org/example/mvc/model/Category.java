@@ -11,4 +11,9 @@ public class Category {
     private long id;
     private String name;
     private boolean active;
+
+    @Override
+    public String toString(){
+        return name;
+    }
 }

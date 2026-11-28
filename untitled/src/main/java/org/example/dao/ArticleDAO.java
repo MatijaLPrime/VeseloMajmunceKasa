@@ -62,16 +62,28 @@ public class ArticleDAO {
     }
 
     public Optional<Article> insertDrink(Drink drink) {
+        if (drink == null || drink.getCategory() == null || drink.getName() == null || drink.getName().isBlank()) {
+            messageGenerator.warning("Validation", "Select a category and enter a drink name.");
+            return Optional.empty();
+        }
+        if (drink.getPrice() < 0 || drink.getStockQty() < 0 || drink.getLowStockThreshold() < 0) {
+            messageGenerator.warning("Validation", "Price, stock, and threshold cannot be negative.");
+            return Optional.empty();
+        }
+
+        String trimmedName = drink.getName().trim();
+        drink.setName(trimmedName);
+        drink.setActive(true);
+
         String sql = "INSERT INTO articles (category_id, name, price, stock_qty, low_stock_threshold, active) "
-                + "VALUES (?, ?, ?, ?, ?, ?)";
+                + "VALUES (?, ?, ?, ?, ?, 1)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setLong(1, drink.getCategory().getId());
-            stmt.setString(2, drink.getName().trim());
+            stmt.setString(2, trimmedName);
             stmt.setDouble(3, drink.getPrice());
             stmt.setInt(4, drink.getStockQty());
             stmt.setInt(5, drink.getLowStockThreshold());
-            stmt.setInt(6, drink.isActive() ? 1 : 0);
 
             int affected = stmt.executeUpdate();
             if (affected == 0) {
@@ -80,11 +92,12 @@ public class ArticleDAO {
             try (ResultSet keys = stmt.getGeneratedKeys()) {
                 if (keys.next()) {
                     drink.setId(keys.getLong(1));
+                    messageGenerator.info("Drink Added", "Added '" + trimmedName + "' to menu.");
                     return Optional.of(drink);
                 }
             }
         } catch (SQLException e) {
-            messageGenerator.error("Database Error", "Failed to insert article '" + drink.getName() + "'.", e);
+            messageGenerator.error("Database Error", "Failed to insert article '" + trimmedName + "'.", e);
         }
         return Optional.empty();
     }

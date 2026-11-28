@@ -51,10 +51,16 @@ public class CategoryDAO {
     }
 
     public Optional<Category> insert(String name) {
+        if (name == null || name.isBlank()) {
+            messageGenerator.warning("Validation", "Category name cannot be empty.");
+            return Optional.empty();
+        }
+
+        String trimmed = name.trim();
         String sql = "INSERT INTO categories (name, active) VALUES (?, 1)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            stmt.setString(1, name.trim());
+            stmt.setString(1, trimmed);
             int affected = stmt.executeUpdate();
             if (affected == 0) {
                 return Optional.empty();
@@ -62,11 +68,12 @@ public class CategoryDAO {
             try (ResultSet keys = stmt.getGeneratedKeys()) {
                 if (keys.next()) {
                     long id = keys.getLong(1);
-                    return Optional.of(new Category(id, name.trim(), true));
+                    messageGenerator.info("Category Added", "Added category '" + trimmed + "'.");
+                    return Optional.of(new Category(id, trimmed, true));
                 }
             }
         } catch (SQLException e) {
-            messageGenerator.error("Database Error", "Failed to add category '" + name + "'.", e);
+            messageGenerator.error("Database Error", "Failed to add category '" + trimmed + "'.", e);
         }
         return Optional.empty();
     }

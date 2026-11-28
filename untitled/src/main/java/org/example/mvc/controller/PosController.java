@@ -5,13 +5,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import org.example.dao.ArticleDAO;
 import org.example.dao.CategoryDAO;
 import org.example.dao.SaleDAO;
 import org.example.mvc.model.Article;
 import org.example.mvc.model.Category;
+import org.example.mvc.model.Drink;
 import org.example.mvc.model.User;
+import org.example.mvc.view.CatalogManagementDialog;
 import org.example.mvc.view.PosMainView;
 import org.example.observer.MessageGenerator;
 
@@ -50,6 +53,7 @@ public class PosController {
         posMainView.getRemoveItemButton().addActionListener(e -> removeSelectedTicketItem());
         posMainView.getCompleteSaleButton().addActionListener(e -> completeSale());
         posMainView.getRestockButton().addActionListener(e -> restockSelectedDrink());
+        posMainView.getManageMenuButton().addActionListener(e -> openCatalogManager());
     }
 
     public void onUserLoggedIn(User user) {
@@ -208,5 +212,56 @@ public class PosController {
             });
         }
         posMainView.setTotal(total);
+    }
+
+    private void openCatalogManager() {
+        if (activeUser == null || !activeUser.canManageInventory()) {
+            messageGenerator.warning("Permission Denied", "Only an admin can manage menu items.");
+            return;
+        }
+
+        JFrame owner = (JFrame) SwingUtilities.getWindowAncestor(posMainView);
+        CatalogManagementDialog dialog = new CatalogManagementDialog(owner);
+        dialog.setCategories(categoryDAO.findAllActive());
+        dialog.setArticles(articleDAO.findAllActive());
+
+        dialog.getAddCategoryButton().addActionListener(e -> {
+            if (categoryDAO.insert(dialog.getNewCategoryName()).isPresent()) {
+                dialog.clearCategoryInput();
+                dialog.setCategories(categoryDAO.findAllActive());
+                loadCatalog();
+            }
+        });
+
+        dialog.getAddDrinkButton().addActionListener(e -> {
+            try {
+                Category category = dialog.getSelectedDrinkCategory();
+                String name = dialog.getDrinkName();
+                double price = Double.parseDouble(dialog.getDrinkPriceText().trim());
+                int stock = Integer.parseInt(dialog.getDrinkStockText().trim());
+                int threshold = Integer.parseInt(dialog.getDrinkThresholdText().trim());
+
+                Drink drink = new Drink();
+                drink.setCategory(category);
+                drink.setName(name);
+                drink.setPrice(price);
+                drink.setStockQty(stock);
+                drink.setLowStockThreshold(threshold);
+                drink.setActive(true);
+
+                if (articleDAO.insertDrink(drink).isPresent()) {
+                    dialog.clearDrinkInputs();
+                    dialog.setArticles(articleDAO.findAllActive());
+                    loadCatalog();
+                }
+            } catch (NumberFormatException ex) {
+                messageGenerator.warning(
+                        "Invalid Input",
+                        "Enter valid numbers for price, initial stock, and low-stock alert."
+                );
+            }
+        });
+
+        dialog.setVisible(true);
     }
 }
