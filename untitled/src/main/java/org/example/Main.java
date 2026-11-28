@@ -2,6 +2,7 @@ package org.example;
 
 import javax.swing.SwingUtilities;
 import org.example.config.DatabaseConfig;
+import org.example.config.DatabaseSeeder;
 import org.example.dao.ArticleDAO;
 import org.example.dao.CategoryDAO;
 import org.example.dao.SaleDAO;
@@ -21,6 +22,7 @@ public class Main {
             MessageGenerator messageGenerator = new MessageGenerator(messageSubject);
 
             DatabaseConfig.initializeDatabase();
+            new DatabaseSeeder(messageGenerator).seedAdminIfEmpty();
 
             CategoryDAO categoryDAO = new CategoryDAO(messageGenerator);
             ArticleDAO articleDAO = new ArticleDAO(messageGenerator);
