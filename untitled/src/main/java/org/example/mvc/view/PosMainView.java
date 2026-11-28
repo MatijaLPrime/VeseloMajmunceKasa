@@ -1,0 +1,195 @@
+package org.example.mvc.view;
+
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.util.List;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
+import javax.swing.JTable;
+import javax.swing.table.DefaultTableModel;
+import org.example.mvc.model.Article;
+import org.example.mvc.model.Category;
+import org.example.mvc.model.User;
+
+public class PosMainView extends JPanel {
+    private final JComboBox<String> categoryFilter = new JComboBox<>();
+    private final DefaultTableModel drinksModel = new DefaultTableModel(
+            new Object[]{"ID", "Drink", "Category", "Price", "Stock", "Status"}, 0
+    ) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable drinksTable = new JTable(drinksModel);
+
+    private final DefaultTableModel ticketModel = new DefaultTableModel(
+            new Object[]{"ID", "Item", "Qty", "Unit", "Subtotal"}, 0
+    ) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return false;
+        }
+    };
+    private final JTable ticketTable = new JTable(ticketModel);
+
+    private final JLabel totalLabel = new JLabel("Total: 0.00");
+    private final JButton addToTicketButton = new JButton("Add to Ticket");
+    private final JButton removeItemButton = new JButton("Remove");
+    private final JButton completeSaleButton = new JButton("Complete Sale");
+    private final JButton restockButton = new JButton("Restock +10");
+    private final JButton logoutButton = new JButton("Logout");
+
+    public PosMainView() {
+        setLayout(new BorderLayout(6, 6));
+        setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+
+        add(buildTopBar(), BorderLayout.NORTH);
+
+        JSplitPane splitPane = new JSplitPane(
+                JSplitPane.HORIZONTAL_SPLIT,
+                buildCatalogPanel(),
+                buildTicketPanel()
+        );
+        splitPane.setResizeWeight(0.58);
+        splitPane.setDividerLocation(560);
+        add(splitPane, BorderLayout.CENTER);
+    }
+
+    private JPanel buildTopBar() {
+        JPanel top = new JPanel(new BorderLayout());
+        JPanel filterPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        categoryFilter.addItem("All");
+        filterPanel.add(new JLabel("Category:"));
+        filterPanel.add(categoryFilter);
+
+        JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        actionPanel.add(restockButton);
+        actionPanel.add(logoutButton);
+
+        top.add(filterPanel, BorderLayout.WEST);
+        top.add(actionPanel, BorderLayout.EAST);
+        return top;
+    }
+
+    private JPanel buildCatalogPanel() {
+        JPanel panel = new JPanel(new BorderLayout(4, 4));
+        panel.setBorder(BorderFactory.createTitledBorder("Drinks"));
+        drinksTable.setRowHeight(24);
+        drinksTable.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        panel.add(new JScrollPane(drinksTable), BorderLayout.CENTER);
+
+        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        bottom.add(addToTicketButton);
+        panel.add(bottom, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel buildTicketPanel() {
+        JPanel panel = new JPanel(new BorderLayout(4, 4));
+        panel.setBorder(BorderFactory.createTitledBorder("Current Order"));
+        ticketTable.setRowHeight(24);
+        ticketTable.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        panel.add(new JScrollPane(ticketTable), BorderLayout.CENTER);
+
+        JPanel footer = new JPanel(new BorderLayout(4, 4));
+        totalLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
+        footer.add(totalLabel, BorderLayout.NORTH);
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        completeSaleButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
+        buttons.add(removeItemButton);
+        buttons.add(completeSaleButton);
+        footer.add(buttons, BorderLayout.SOUTH);
+
+        panel.add(footer, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    public void setCategories(List<Category> categories) {
+        String selected = (String) categoryFilter.getSelectedItem();
+        categoryFilter.removeAllItems();
+        categoryFilter.addItem("All");
+        for (Category category : categories) {
+            categoryFilter.addItem(category.getName());
+        }
+        if (selected != null) {
+            categoryFilter.setSelectedItem(selected);
+        }
+    }
+
+    public void setArticles(List<Article> articles) {
+        drinksModel.setRowCount(0);
+        for (Article a : articles) {
+            String status = a.getStockQty() <= 0
+                    ? "OUT"
+                    : (a.isLowStock() ? "LOW STOCK" : "OK");
+            drinksModel.addRow(new Object[]{
+                    a.getId(),
+                    a.getName(),
+                    a.getCategory() != null ? a.getCategory().getName() : "",
+                    String.format("%.2f", a.getPrice()),
+                    a.getStockQty(),
+                    status
+            });
+        }
+    }
+
+    public void applyRolePermissions(User user) {
+        boolean canManage = user != null && user.canManageInventory();
+        restockButton.setVisible(canManage);
+    }
+
+    public String getSelectedCategory() {
+        Object item = categoryFilter.getSelectedItem();
+        return item != null ? item.toString() : "All";
+    }
+
+    public Long getSelectedDrinkId() {
+        int row = drinksTable.getSelectedRow();
+        return row >= 0 ? (Long) drinksModel.getValueAt(row, 0) : null;
+    }
+
+    public Long getSelectedTicketItemId() {
+        int row = ticketTable.getSelectedRow();
+        return row >= 0 ? (Long) ticketModel.getValueAt(row, 0) : null;
+    }
+
+    public DefaultTableModel getTicketModel() {
+        return ticketModel;
+    }
+
+    public void setTotal(double total) {
+        totalLabel.setText(String.format("Total: %.2f", total));
+    }
+
+    public JComboBox<String> getCategoryFilter() {
+        return categoryFilter;
+    }
+
+    public JButton getAddToTicketButton() {
+        return addToTicketButton;
+    }
+
+    public JButton getRemoveItemButton() {
+        return removeItemButton;
+    }
+
+    public JButton getCompleteSaleButton() {
+        return completeSaleButton;
+    }
+
+    public JButton getRestockButton() {
+        return restockButton;
+    }
+
+    public JButton getLogoutButton() {
+        return logoutButton;
+    }
+}
