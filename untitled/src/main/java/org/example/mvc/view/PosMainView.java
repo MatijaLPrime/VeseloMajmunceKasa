@@ -1,6 +1,8 @@
 package org.example.mvc.view;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.util.List;
@@ -12,6 +14,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import lombok.Getter;
 import org.example.mvc.model.Article;
@@ -87,12 +90,63 @@ public class PosMainView extends JPanel {
         panel.setBorder(BorderFactory.createTitledBorder("Drinks"));
         drinksTable.setRowHeight(24);
         drinksTable.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        drinksTable.setDefaultRenderer(Object.class, createStockHighlightRenderer());
         panel.add(new JScrollPane(drinksTable), BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         bottom.add(addToTicketButton);
         panel.add(bottom, BorderLayout.SOUTH);
         return panel;
+    }
+
+    private DefaultTableCellRenderer createStockHighlightRenderer() {
+        Color outBg = new Color(255, 214, 214);
+        Color outFg = new Color(140, 20, 20);
+        Color lowStockBg = new Color(255, 243, 199);
+        Color lowStockFg = new Color(120, 72, 0);
+        Color defaultBg = drinksTable.getBackground();
+        Color defaultFg = drinksTable.getForeground();
+        Color selectedBg = drinksTable.getSelectionBackground();
+        Color selectedFg = drinksTable.getSelectionForeground();
+
+        return new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(
+                    JTable table,
+                    Object value,
+                    boolean isSelected,
+                    boolean hasFocus,
+                    int row,
+                    int column
+            ) {
+                Component cell = super.getTableCellRendererComponent(
+                        table, value, isSelected, hasFocus, row, column
+                );
+
+                if (isSelected) {
+                    cell.setBackground(selectedBg);
+                    cell.setForeground(selectedFg);
+                    return cell;
+                }
+
+                int modelRow = table.convertRowIndexToModel(row);
+                Object statusObj = table.getModel().getValueAt(modelRow, 5);
+                String status = statusObj != null ? statusObj.toString() : "";
+
+                if ("OUT".equals(status)) {
+                    cell.setBackground(outBg);
+                    cell.setForeground(outFg);
+                } else if ("LOW STOCK".equals(status)) {
+                    cell.setBackground(lowStockBg);
+                    cell.setForeground(lowStockFg);
+                } else {
+                    cell.setBackground(defaultBg);
+                    cell.setForeground(defaultFg);
+                }
+
+                return cell;
+            }
+        };
     }
 
     private JPanel buildTicketPanel() {
