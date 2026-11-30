@@ -48,7 +48,7 @@ public class PosMainView extends JPanel {
     private final JButton addToTicketButton = new JButton("Add to Ticket");
     private final JButton removeItemButton = new JButton("Remove");
     private final JButton completeSaleButton = new JButton("Complete Sale");
-    private final JButton restockButton = new JButton("Restock +10");
+    private final JButton restockButton = new JButton("Restock");
     private final JButton manageMenuButton = new JButton("Manage Menu");
     private final JButton logoutButton = new JButton("Logout");
     private final JButton manageUsersButton = new JButton("Manage Users");

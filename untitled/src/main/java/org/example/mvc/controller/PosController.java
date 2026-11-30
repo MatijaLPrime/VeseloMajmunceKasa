@@ -1,5 +1,6 @@
 package org.example.mvc.controller;
 
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,8 +19,6 @@ import org.example.mvc.view.UserManagementDialog;
 import org.example.observer.MessageGenerator;
 
 public class PosController {
-    private static final int RESTOCK_INCREMENT = 10;
-
     private final CategoryDAO categoryDAO;
     private final ArticleDAO articleDAO;
     private final SaleDAO saleDAO;
@@ -185,7 +184,45 @@ public class PosController {
             return;
         }
 
-        int updatedQty = article.getStockQty() + RESTOCK_INCREMENT;
+        Component parent = SwingUtilities.getWindowAncestor(posMainView);
+        String input = JOptionPane.showInputDialog(
+                parent,
+                "Enter quantity to add for \"" + article.getName() + "\" (current: " + article.getStockQty() + "):",
+                "Restock Drink",
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (input == null) {
+            return; // User cancelled or closed dialog
+        }
+
+        String trimmed = input.trim();
+        if (trimmed.isEmpty()) {
+            messageGenerator.warning("Invalid Quantity", "Enter a positive whole number to restock.");
+            return;
+        }
+
+        final int addQty;
+        try {
+            addQty = Integer.parseInt(trimmed);
+        } catch (NumberFormatException ex) {
+            messageGenerator.warning("Invalid Quantity", "Enter a valid whole number (e.g., 10 or 24).");
+            return;
+        }
+
+        if (addQty <= 0) {
+            messageGenerator.warning("Invalid Quantity", "Restock quantity must be greater than 0.");
+            return;
+        }
+
+        int updatedQty;
+        try {
+            updatedQty = Math.addExact(article.getStockQty(), addQty);
+        } catch (ArithmeticException ex) {
+            messageGenerator.warning("Invalid Quantity", "Stock quantity is too large.");
+            return;
+        }
+
         if (articleDAO.updateStock(article.getId(), updatedQty)) {
             article.setStockQty(updatedQty);
             messageGenerator.stockUpdated(article);
