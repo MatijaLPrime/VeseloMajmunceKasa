@@ -34,6 +34,7 @@ public class Main {
                     categoryDAO,
                     articleDAO,
                     saleDAO,
+                    userDAO,
                     mainFrame.getPosMainView(),
                     messageGenerator
             );

@@ -10,12 +10,11 @@ import javax.swing.table.DefaultTableModel;
 import org.example.dao.ArticleDAO;
 import org.example.dao.CategoryDAO;
 import org.example.dao.SaleDAO;
-import org.example.mvc.model.Article;
-import org.example.mvc.model.Category;
-import org.example.mvc.model.Drink;
-import org.example.mvc.model.User;
+import org.example.dao.UserDAO;
+import org.example.mvc.model.*;
 import org.example.mvc.view.CatalogManagementDialog;
 import org.example.mvc.view.PosMainView;
+import org.example.mvc.view.UserManagementDialog;
 import org.example.observer.MessageGenerator;
 
 public class PosController {
@@ -24,6 +23,7 @@ public class PosController {
     private final CategoryDAO categoryDAO;
     private final ArticleDAO articleDAO;
     private final SaleDAO saleDAO;
+    private final UserDAO userDAO;
     private final PosMainView posMainView;
     private final MessageGenerator messageGenerator;
 
@@ -35,12 +35,14 @@ public class PosController {
             CategoryDAO categoryDAO,
             ArticleDAO articleDAO,
             SaleDAO saleDAO,
+            UserDAO userDAO,
             PosMainView posMainView,
             MessageGenerator messageGenerator
     ) {
         this.categoryDAO = categoryDAO;
         this.articleDAO = articleDAO;
         this.saleDAO = saleDAO;
+        this.userDAO = userDAO;
         this.posMainView = posMainView;
         this.messageGenerator = messageGenerator;
 
@@ -54,16 +56,19 @@ public class PosController {
         posMainView.getCompleteSaleButton().addActionListener(e -> completeSale());
         posMainView.getRestockButton().addActionListener(e -> restockSelectedDrink());
         posMainView.getManageMenuButton().addActionListener(e -> openCatalogManager());
+        posMainView.getManageUsersButton().addActionListener(e-> openUserManager());
     }
 
     public void onUserLoggedIn(User user) {
         this.activeUser = user;
+        posMainView.applyRolePermissions(user);
         clearTicket();
         loadCatalog();
     }
 
     public void onUserLoggedOut() {
         this.activeUser = null;
+        posMainView.applyRolePermissions(null);
         clearTicket();
     }
 
@@ -259,6 +264,38 @@ public class PosController {
                         "Invalid Input",
                         "Enter valid numbers for price, initial stock, and low-stock alert."
                 );
+            }
+        });
+
+        dialog.setVisible(true);
+    }
+
+    private void openUserManager() {
+        if (activeUser == null || !activeUser.canManageUsers()) {
+            messageGenerator.warning("Permission Denied", "Only an admin can create users.");
+            return;
+        }
+
+        JFrame owner = (JFrame) SwingUtilities.getWindowAncestor(posMainView);
+        UserManagementDialog dialog = new UserManagementDialog(owner);
+
+        dialog.getCreateUserButton().addActionListener(e -> {
+            String username = dialog.getUsernameInput();
+            String password = dialog.getPasswordInput();
+            Role role = dialog.getSelectedRole();
+
+            if (username.isEmpty() || password.isEmpty()) {
+                messageGenerator.warning("Missing Fields", "Enter both a username and a password.");
+                return;
+            }
+
+            Optional<User> created = userDAO.createUser(username, password, role);
+            if (created.isPresent()) {
+                messageGenerator.info(
+                        "User Created",
+                        "Created " + created.get().getRole() + " account '" + created.get().getUsername() + "'."
+                );
+                dialog.clearInputs();
             }
         });
 

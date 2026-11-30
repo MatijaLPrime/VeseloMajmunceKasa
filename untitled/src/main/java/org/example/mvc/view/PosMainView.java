@@ -51,6 +51,7 @@ public class PosMainView extends JPanel {
     private final JButton restockButton = new JButton("Restock +10");
     private final JButton manageMenuButton = new JButton("Manage Menu");
     private final JButton logoutButton = new JButton("Logout");
+    private final JButton manageUsersButton = new JButton("Manage Users");
 
     public PosMainView() {
         setLayout(new BorderLayout(6, 6));
@@ -77,6 +78,7 @@ public class PosMainView extends JPanel {
 
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
         actionPanel.add(manageMenuButton);
+        actionPanel.add(manageUsersButton);
         actionPanel.add(restockButton);
         actionPanel.add(logoutButton);
 
@@ -200,9 +202,11 @@ public class PosMainView extends JPanel {
     }
 
     public void applyRolePermissions(User user) {
-        boolean canManage = user != null && user.canManageInventory();
-        manageMenuButton.setVisible(canManage);
-        restockButton.setVisible(canManage);
+        boolean canManageInventory = user != null && user.canManageInventory();
+        boolean canManageUsers = user != null && user.canManageUsers();
+        manageMenuButton.setVisible(canManageInventory);
+        restockButton.setVisible(canManageInventory);
+        manageUsersButton.setVisible(canManageUsers);
     }
 
     public String getSelectedCategory() {
