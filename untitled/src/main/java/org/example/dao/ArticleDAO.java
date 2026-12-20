@@ -21,12 +21,11 @@ public class ArticleDAO {
         this.messageGenerator = messageGenerator;
     }
 
-    public List<Article> findAllActive() {
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
+    public List<Article> findAll() {
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
-                + "WHERE a.active = 1 "
                 + "ORDER BY c.name ASC, a.name ASC";
         List<Article> articles = new ArrayList<>();
         try (Connection conn = DatabaseConfig.getConnection();
@@ -42,7 +41,7 @@ public class ArticleDAO {
     }
 
     public Optional<Article> findById(long id) {
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
@@ -65,7 +64,7 @@ public class ArticleDAO {
         if (name == null || name.isBlank()) {
             return Optional.empty();
         }
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
@@ -99,10 +98,9 @@ public class ArticleDAO {
         String normalizedPath = normalizeImagePath(drink.getImagePath());
         drink.setName(trimmedName);
         drink.setImagePath(normalizedPath);
-        drink.setActive(true);
 
-        String sql = "INSERT INTO articles (category_id, name, price, stock_qty, low_stock_threshold, image_path, active) "
-                + "VALUES (?, ?, ?, ?, ?, ?, 1)";
+        String sql = "INSERT INTO articles (category_id, name, price, stock_qty, low_stock_threshold, image_path) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setLong(1, drink.getCategory().getId());
@@ -127,23 +125,6 @@ public class ArticleDAO {
             messageGenerator.error("Database Error", "Failed to insert article '" + trimmedName + "'.", e);
         }
         return Optional.empty();
-    }
-
-    public boolean reactivateDrink(long articleId, long categoryId, double price, int stockQty, int lowStockThreshold) {
-        String sql = "UPDATE articles SET category_id = ?, price = ?, stock_qty = ?, low_stock_threshold = ?, active = 1 "
-                + "WHERE id = ?";
-        try (Connection conn = DatabaseConfig.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-            stmt.setLong(1, categoryId);
-            stmt.setDouble(2, price);
-            stmt.setInt(3, stockQty);
-            stmt.setInt(4, lowStockThreshold);
-            stmt.setLong(5, articleId);
-            return stmt.executeUpdate() > 0;
-        } catch (SQLException e) {
-            messageGenerator.error("Database Error", "Failed to reactivate drink.", e);
-            return false;
-        }
     }
 
     public boolean updateImagePath(long articleId, String imagePath) {
@@ -173,14 +154,22 @@ public class ArticleDAO {
         }
     }
 
-    public boolean deactivate(long articleId) {
-        String sql = "UPDATE articles SET active = 0 WHERE id = ?";
+    public boolean delete(long articleId) {
+        String sql = "DELETE FROM articles WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
             stmt.setLong(1, articleId);
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
-            messageGenerator.error("Database Error", "Failed to remove drink from menu.", e);
+            String msg = e.getMessage() != null ? e.getMessage().toLowerCase() : "";
+            if (msg.contains("foreign key") || msg.contains("constraint")) {
+                messageGenerator.warning(
+                        "Cannot Delete Drink",
+                        "This drink is referenced by past sales records and cannot be deleted."
+                );
+            } else {
+                messageGenerator.error("Database Error", "Failed to delete drink from menu.", e);
+            }
             return false;
         }
     }
@@ -207,7 +196,6 @@ public class ArticleDAO {
         drink.setLowStockThreshold(rs.getInt("low_stock_threshold"));
         drink.setImagePath(rs.getString("image_path"));
         drink.setCategory(category);
-        drink.setActive(rs.getInt("active") == 1);
         return drink;
     }
 }

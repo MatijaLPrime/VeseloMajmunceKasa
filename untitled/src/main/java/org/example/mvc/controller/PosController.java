@@ -3,6 +3,11 @@ package org.example.mvc.controller;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,6 +26,8 @@ import org.example.mvc.view.UserManagementDialog;
 import org.example.observer.MessageGenerator;
 
 public class PosController {
+    private static final Path DRINK_IMAGES_DIR = Paths.get("data", "images", "drinks");
+
     private final CategoryDAO categoryDAO;
     private final ArticleDAO articleDAO;
     private final SaleDAO saleDAO;
@@ -105,7 +112,7 @@ public class PosController {
         List<Category> categories = categoryDAO.findAllActive();
         posMainView.setCategories(categories);
 
-        List<Article> articles = articleDAO.findAllActive();
+        List<Article> articles = articleDAO.findAll();
         articleById.clear();
         for (Article article : articles) {
             articleById.put(article.getId(), article);
@@ -342,7 +349,7 @@ public class PosController {
         JFrame owner = (JFrame) SwingUtilities.getWindowAncestor(posMainView);
         CatalogManagementDialog dialog = new CatalogManagementDialog(owner);
         dialog.setCategories(categoryDAO.findAllActive());
-        dialog.setArticles(articleDAO.findAllActive());
+        dialog.setArticles(articleDAO.findAll());
 
         dialog.getAddCategoryButton().addActionListener(e -> {
             if (categoryDAO.insert(dialog.getNewCategoryName()).isPresent()) {
@@ -376,25 +383,19 @@ public class PosController {
 
                 Optional<Article> existingOpt = articleDAO.findByName(name);
                 if (existingOpt.isPresent()) {
-                    Article existing = existingOpt.get();
-                    if (existing.isActive()) {
-                        messageGenerator.error(
-                                "Drink Already Exists",
-                                "A drink named \"" + existing.getName() + "\" is already active on the menu.",
-                                null
-                        );
-                        return;
-                    }
+                    messageGenerator.error(
+                            "Drink Already Exists",
+                            "A drink named \"" + existingOpt.get().getName() + "\" already exists on the menu.",
+                            null
+                    );
+                    return;
+                }
 
-                    if (articleDAO.reactivateDrink(existing.getId(), category.getId(), price, stock, threshold)) {
-                        dialog.clearDrinkInputs();
-                        dialog.setArticles(articleDAO.findAllActive());
-                        loadCatalog();
-                        messageGenerator.info(
-                                "Drink Reactivated",
-                                "Reactivated \"" + existing.getName() + "\" on the menu."
-                        );
-                    }
+                String rawImageInput = dialog.getDrinkImagePathText() != null
+                        ? dialog.getDrinkImagePathText().trim()
+                        : "";
+                String storedImagePath = resolveAndStoreDrinkImage(rawImageInput, name);
+                if (storedImagePath == null && !rawImageInput.isEmpty()) {
                     return;
                 }
 
@@ -404,12 +405,15 @@ public class PosController {
                 drink.setPrice(price);
                 drink.setStockQty(stock);
                 drink.setLowStockThreshold(threshold);
-                drink.setActive(true);
+                drink.setImagePath(storedImagePath);
 
-                if (articleDAO.insertDrink(drink).isPresent()) {
+                Optional<Article> inserted = articleDAO.insertDrink(drink);
+                if (inserted.isPresent()) {
                     dialog.clearDrinkInputs();
-                    dialog.setArticles(articleDAO.findAllActive());
+                    dialog.setArticles(articleDAO.findAll());
                     loadCatalog();
+                } else if (storedImagePath != null) {
+                    deleteCopiedImageQuietly(storedImagePath);
                 }
             } catch (NumberFormatException ex) {
                 messageGenerator.warning(
@@ -422,15 +426,15 @@ public class PosController {
         dialog.getRemoveDrinkButton().addActionListener(e -> {
             Long selectedId = dialog.getSelectedDrinkId();
             if (selectedId == null) {
-                messageGenerator.warning("No Selection", "Select a drink from the table to remove.");
+                messageGenerator.warning("No Selection", "Select a drink from the table to delete.");
                 return;
             }
 
             String drinkName = dialog.getSelectedDrinkName();
             int confirm = JOptionPane.showConfirmDialog(
                     dialog,
-                    "Remove \"" + drinkName + "\" from the active menu?",
-                    "Confirm Drink Removal",
+                    "Permanently delete \"" + drinkName + "\" from the menu?",
+                    "Confirm Drink Deletion",
                     JOptionPane.YES_NO_OPTION,
                     JOptionPane.WARNING_MESSAGE
             );
@@ -438,16 +442,76 @@ public class PosController {
                 return;
             }
 
-            if (articleDAO.deactivate(selectedId)) {
+            if (articleDAO.delete(selectedId)) {
                 currentTicket.entrySet().removeIf(entry -> entry.getKey().getId() == selectedId);
                 refreshTicketView();
-                dialog.setArticles(articleDAO.findAllActive());
+                dialog.setArticles(articleDAO.findAll());
                 loadCatalog();
-                messageGenerator.info("Drink Removed", "Removed \"" + drinkName + "\" from the menu.");
+                messageGenerator.info("Drink Deleted", "Deleted \"" + drinkName + "\" from the menu.");
             }
         });
 
         dialog.setVisible(true);
+    }
+
+    private String resolveAndStoreDrinkImage(String rawInput, String drinkName) {
+        if (rawInput.isEmpty()) {
+            return null;
+        }
+
+        try {
+            Files.createDirectories(DRINK_IMAGES_DIR);
+
+            Path source = Paths.get(rawInput);
+            if (!source.isAbsolute() && !Files.exists(source)) {
+                Path inFolder = DRINK_IMAGES_DIR.resolve(rawInput);
+                if (Files.isRegularFile(inFolder)) {
+                    return "data/images/drinks/" + inFolder.getFileName().toString();
+                }
+            }
+
+            if (!Files.isRegularFile(source)) {
+                messageGenerator.warning("Invalid Image", "Selected image file does not exist.");
+                return null;
+            }
+
+            Path normalizedDir = DRINK_IMAGES_DIR.toAbsolutePath().normalize();
+            Path normalizedSource = source.toAbsolutePath().normalize();
+            if (normalizedSource.startsWith(normalizedDir)
+                    && normalizedSource.getParent().equals(normalizedDir)) {
+                return "data/images/drinks/" + normalizedSource.getFileName().toString();
+            }
+
+            String originalName = source.getFileName().toString();
+            String ext = "";
+            int dot = originalName.lastIndexOf('.');
+            if (dot >= 0) {
+                ext = originalName.substring(dot).toLowerCase();
+            }
+            String slug = drinkName.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+            if (slug.isEmpty()) {
+                slug = "drink";
+            }
+            String targetName = slug + "-" + System.currentTimeMillis() + ext;
+            Path target = DRINK_IMAGES_DIR.resolve(targetName);
+
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+            return "data/images/drinks/" + targetName;
+        } catch (IOException ex) {
+            messageGenerator.error("Image Error", "Failed to copy drink image.", ex);
+            return null;
+        }
+    }
+
+    private void deleteCopiedImageQuietly(String storedImagePath) {
+        try {
+            Path target = Paths.get(storedImagePath).toAbsolutePath().normalize();
+            Path allowedDir = DRINK_IMAGES_DIR.toAbsolutePath().normalize();
+            if (target.startsWith(allowedDir) && !target.equals(allowedDir)) {
+                Files.deleteIfExists(target);
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     private void openUserManager() {

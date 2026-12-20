@@ -24,7 +24,6 @@ CREATE TABLE IF NOT EXISTS articles (
                                         stock_qty INTEGER NOT NULL DEFAULT 0 CHECK (stock_qty >= 0),
                                         low_stock_threshold INTEGER NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
                                         image_path TEXT,
-                                        active INTEGER NOT NULL DEFAULT 1,
                                         created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
                                         FOREIGN KEY (category_id) REFERENCES categories(id)
                                             ON UPDATE CASCADE ON DELETE RESTRICT

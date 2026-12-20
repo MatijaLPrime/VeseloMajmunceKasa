@@ -10,6 +10,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -18,6 +19,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import org.example.mvc.model.Article;
 import org.example.mvc.model.Category;
@@ -39,6 +41,9 @@ public class CatalogManagementDialog extends JDialog {
     private final JTextField drinkPriceField = new JTextField(8);
     private final JTextField drinkStockField = new JTextField(6);
     private final JTextField drinkThresholdField = new JTextField("5", 6);
+    private final JTextField drinkImagePathField = new JTextField(18);
+    private final JButton browseImageButton = new JButton("Browse...");
+    private final JButton clearImageButton = new JButton("Clear");
     private final JButton addDrinkButton = new JButton("Add Drink");
 
     private final DefaultTableModel articlesModel = new DefaultTableModel(
@@ -55,7 +60,7 @@ public class CatalogManagementDialog extends JDialog {
 
     public CatalogManagementDialog(JFrame owner) {
         super(owner, "Menu & Inventory Setup", true);
-        setSize(680, 440);
+        setSize(720, 480);
         setLocationRelativeTo(owner);
         setLayout(new BorderLayout(6, 6));
 
@@ -70,6 +75,22 @@ public class CatalogManagementDialog extends JDialog {
         closeButton.addActionListener(e -> dispose());
         footer.add(closeButton);
         add(footer, BorderLayout.SOUTH);
+
+        bindImagePicker();
+    }
+
+    private void bindImagePicker() {
+        browseImageButton.addActionListener(e -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setFileFilter(new FileNameExtensionFilter(
+                    "Images (PNG, JPG, JPEG, GIF)", "png", "jpg", "jpeg", "gif"
+            ));
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                drinkImagePathField.setText(chooser.getSelectedFile().getAbsolutePath());
+            }
+        });
+
+        clearImageButton.addActionListener(e -> drinkImagePathField.setText(""));
     }
 
     private JPanel buildCategoriesTab() {
@@ -127,7 +148,24 @@ public class CatalogManagementDialog extends JDialog {
         gbc.gridx = 1;
         form.add(drinkThresholdField, gbc);
 
+        gbc.gridx = 0;
+        gbc.gridy = 3;
+        form.add(new JLabel("Image (optional):"), gbc);
+        gbc.gridx = 1;
+        gbc.gridwidth = 3;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+        JPanel imageRow = new JPanel(new BorderLayout(6, 0));
+        imageRow.add(drinkImagePathField, BorderLayout.CENTER);
+        JPanel imageButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
+        imageButtons.add(browseImageButton);
+        imageButtons.add(clearImageButton);
+        imageRow.add(imageButtons, BorderLayout.EAST);
+        form.add(imageRow, gbc);
+
+        gbc.gridwidth = 1;
+        gbc.fill = GridBagConstraints.NONE;
         gbc.gridx = 3;
+        gbc.gridy = 4;
         gbc.anchor = GridBagConstraints.EAST;
         form.add(addDrinkButton, gbc);
 
@@ -194,11 +232,16 @@ public class CatalogManagementDialog extends JDialog {
         return drinkThresholdField.getText();
     }
 
+    public String getDrinkImagePathText() {
+        return drinkImagePathField.getText();
+    }
+
     public void clearDrinkInputs() {
         drinkNameField.setText("");
         drinkPriceField.setText("");
         drinkStockField.setText("");
         drinkThresholdField.setText("5");
+        drinkImagePathField.setText("");
     }
 
     public Long getSelectedDrinkId() {
