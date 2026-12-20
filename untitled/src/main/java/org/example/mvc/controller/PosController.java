@@ -38,6 +38,7 @@ public class PosController {
 
     private final Map<Long, Article> articleById = new LinkedHashMap<>();
     private final Map<Article, Integer> currentTicket = new LinkedHashMap<>();
+    private final Timer ticketRefreshTimer;
     private User activeUser;
 
     public PosController(
@@ -55,6 +56,9 @@ public class PosController {
         this.posMainView = posMainView;
         this.messageGenerator = messageGenerator;
 
+        this.ticketRefreshTimer = new Timer(15, e -> flushTicketView());
+        this.ticketRefreshTimer.setRepeats(false);
+
         bindEvents();
     }
 
@@ -67,10 +71,13 @@ public class PosController {
         posMainView.getManageMenuButton().addActionListener(e -> openCatalogManager());
         posMainView.getManageUsersButton().addActionListener(e -> openUserManager());
 
+        posMainView.getDrinksTable().setFocusable(false);
+        posMainView.getTicketTable().setFocusable(false);
+
         posMainView.getDrinksTable().addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+            public void mousePressed(MouseEvent e) {
+                if (e.getClickCount() >= 1 && SwingUtilities.isLeftMouseButton(e)) {
                     int viewRow = posMainView.getDrinksTable().rowAtPoint(e.getPoint());
                     if (viewRow >= 0) {
                         posMainView.getDrinksTable().setRowSelectionInterval(viewRow, viewRow);
@@ -84,8 +91,8 @@ public class PosController {
 
         posMainView.getTicketTable().addMouseListener(new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+            public void mousePressed(MouseEvent e) {
+                if (e.getClickCount() >= 1 && SwingUtilities.isLeftMouseButton(e)) {
                     int viewRow = posMainView.getTicketTable().rowAtPoint(e.getPoint());
                     if (viewRow >= 0) {
                         posMainView.getTicketTable().setRowSelectionInterval(viewRow, viewRow);
@@ -185,6 +192,9 @@ public class PosController {
     }
 
     private void completeSale() {
+        ticketRefreshTimer.stop();
+        flushTicketView();
+
         if (activeUser == null) {
             messageGenerator.warning("Not Signed In", "Log in before completing a sale.");
             return;
@@ -332,11 +342,16 @@ public class PosController {
     }
 
     private void clearTicket() {
+        ticketRefreshTimer.stop();
         currentTicket.clear();
-        refreshTicketView();
+        flushTicketView();
     }
 
     private void refreshTicketView() {
+        ticketRefreshTimer.restart();
+    }
+
+    private void flushTicketView() {
         DefaultTableModel model = posMainView.getTicketModel();
         model.setRowCount(0);
 

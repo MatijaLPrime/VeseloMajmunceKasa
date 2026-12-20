@@ -26,7 +26,7 @@ public class DatabaseSeeder {
             }
 
             String insertUserSql = "INSERT INTO users (username, password_hash, role, active) VALUES (?, ?, ?, 1)";
-            String hashedPassword = BCrypt.hashpw("admin123", BCrypt.gensalt(10));
+            String hashedPassword = BCrypt.hashpw("1111", BCrypt.gensalt(10));
             try (PreparedStatement insertStmt = conn.prepareStatement(insertUserSql)) {
                 insertStmt.setString(1, "admin");
                 insertStmt.setString(2, hashedPassword);

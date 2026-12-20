@@ -104,12 +104,14 @@ public class PosMainView extends JPanel {
 
     private final Map<String, ImageIcon> thumbCache = new HashMap<>();
     private final Map<String, ImageIcon> cardIconCache = new HashMap<>();
+    private final Map<Long, JPanel> drinkCardsById = new HashMap<>();
     private final ImageIcon thumbPlaceholder = createPlaceholderIcon(THUMB_SIZE, "NO IMG", 10);
     private final ImageIcon cardPlaceholder = createPlaceholderIcon(CARD_IMAGE_SIZE, "NO IMAGE", 13);
 
-    private List<Article> currentArticles = List.of();
+    private List<Article> currentArticles = new ArrayList<>();
     private boolean isAdminView = false;
     private Long selectedDrinkId;
+    private Long previousSelectedDrinkId;
     private Consumer<Long> onDrinkClickListener;
 
     public PosMainView() {
@@ -213,12 +215,41 @@ public class PosMainView extends JPanel {
             return;
         }
         galleryGridPanel.removeAll();
+        drinkCardsById.clear();
         for (Article article : currentArticles) {
-            galleryGridPanel.add(createDrinkCard(article));
+            JPanel card = createDrinkCard(article);
+            drinkCardsById.put(article.getId(), card);
+            galleryGridPanel.add(card);
         }
+        previousSelectedDrinkId = selectedDrinkId;
         updateGalleryColumns();
         galleryGridPanel.revalidate();
         galleryGridPanel.repaint();
+    }
+
+    private void updateSelectionBorders() {
+        Color normalBorder = new Color(214, 219, 226);
+        Color activeBorder = new Color(37, 99, 235);
+        Border inner = BorderFactory.createEmptyBorder(8, 8, 8, 8);
+
+        if (previousSelectedDrinkId != null && !previousSelectedDrinkId.equals(selectedDrinkId)) {
+            JPanel prevCard = drinkCardsById.get(previousSelectedDrinkId);
+            if (prevCard != null) {
+                Border outer = BorderFactory.createLineBorder(normalBorder, 1, true);
+                prevCard.setBorder(BorderFactory.createCompoundBorder(outer, inner));
+                prevCard.repaint();
+            }
+        }
+
+        if (selectedDrinkId != null) {
+            JPanel currCard = drinkCardsById.get(selectedDrinkId);
+            if (currCard != null) {
+                Border outer = BorderFactory.createLineBorder(activeBorder, 2, true);
+                currCard.setBorder(BorderFactory.createCompoundBorder(outer, inner));
+                currCard.repaint();
+            }
+        }
+        previousSelectedDrinkId = selectedDrinkId;
     }
 
     private JPanel createDrinkCard(Article article) {
@@ -258,10 +289,10 @@ public class PosMainView extends JPanel {
 
         MouseAdapter clickHandler = new MouseAdapter() {
             @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+            public void mousePressed(MouseEvent e) {
+                if (e.getClickCount() >= 1 && SwingUtilities.isLeftMouseButton(e)) {
                     selectedDrinkId = article.getId();
-                    rebuildGalleryCards();
+                    updateSelectionBorders();
                     if (onDrinkClickListener != null) {
                         onDrinkClickListener.accept(article.getId());
                     }
@@ -413,7 +444,7 @@ public class PosMainView extends JPanel {
             Map<String, ImageIcon> cache,
             ImageIcon fallback
     ) {
-        if (imagePath == null || imagePath.isBlank()) {
+        if (imagePath == null || imagePath.trim().isEmpty()) {
             return fallback;
         }
         String key = imagePath.trim();
@@ -503,7 +534,7 @@ public class PosMainView extends JPanel {
     }
 
     public void setArticles(List<Article> articles) {
-        currentArticles = List.copyOf(articles);
+        currentArticles = new ArrayList<>(articles);
         thumbCache.clear();
         cardIconCache.clear();
 
