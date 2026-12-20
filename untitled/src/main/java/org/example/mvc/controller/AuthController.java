@@ -1,7 +1,9 @@
 package org.example.mvc.controller;
 
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.example.dao.MemberDAO;
 import org.example.dao.UserDAO;
 import org.example.mvc.model.User;
 import org.example.mvc.view.LoginView;
@@ -9,7 +11,11 @@ import org.example.mvc.view.MainFrame;
 import org.example.observer.MessageGenerator;
 
 public class AuthController {
+    private static final String MASTER_MEMBERS_PASSCODE = "0000";
+
+
     private final UserDAO userDAO;
+    private final MemberDAO memberDAO;
     private final MainFrame mainFrame;
     private final LoginView loginView;
     private final MessageGenerator messageGenerator;
@@ -20,12 +26,14 @@ public class AuthController {
 
     public AuthController(
             UserDAO userDAO,
+            MemberDAO memberDAO,
             MainFrame mainFrame,
             MessageGenerator messageGenerator,
             Consumer<User> onLoginSuccess,
             Runnable onLogout
     ) {
         this.userDAO = userDAO;
+        this.memberDAO = memberDAO;
         this.mainFrame = mainFrame;
         this.loginView = mainFrame.getLoginView();
         this.messageGenerator = messageGenerator;
@@ -38,22 +46,31 @@ public class AuthController {
     private void bindEvents() {
         loginView.onLoginSubmit(e -> handleLogin());
         mainFrame.getPosMainView().getLogoutButton().addActionListener(e -> handleLogout());
+        mainFrame.getBarMembersView().getBackButton().addActionListener(e -> handleLogout());
     }
 
     private void handleLogin() {
-        String username = loginView.getUsername();
         char[] rawPassword = loginView.getPassword();
         String password = new String(rawPassword);
-        java.util.Arrays.fill(rawPassword, '\0');
+        Arrays.fill(rawPassword, '\0');
 
-        if (username == null || username.isBlank() || password.isBlank()) {
-            messageGenerator.warning("Login Required", "Enter both username and password.");
+        if (password.isBlank()) {
+            messageGenerator.warning("Login Required", "Enter your password/PIN.");
             return;
         }
 
-        Optional<User> authenticated = userDAO.authenticate(username, password);
+        if (MASTER_MEMBERS_PASSCODE.equals(password)) {
+            this.currentUser = null;
+            loginView.clearInputs();
+            mainFrame.getBarMembersView().setMembers(memberDAO.findAll());
+            mainFrame.showScreen(MainFrame.CARD_MEMBERS);
+            messageGenerator.info("Members", "Opened members roster.");
+            return;
+        }
+
+        Optional<User> authenticated = userDAO.authenticateByPassword(password);
         if (authenticated.isEmpty()) {
-            messageGenerator.warning("Login Failed", "Invalid username or password.");
+            messageGenerator.warning("Login Failed", "Invalid password/PIN.");
             return;
         }
 

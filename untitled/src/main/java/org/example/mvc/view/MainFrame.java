@@ -5,16 +5,21 @@ import java.awt.CardLayout;
 import java.awt.Dimension;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+
+import lombok.Getter;
 import org.example.observer.MessagePublisher;
 
+@Getter
 public class MainFrame extends JFrame {
     public static final String CARD_LOGIN = "LOGIN";
     public static final String CARD_POS = "POS";
+    public static final String CARD_MEMBERS = "MEMBERS";
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel cardContainer = new JPanel(cardLayout);
     private final LoginView loginView = new LoginView();
     private final PosMainView posMainView = new PosMainView();
+    private final BarMembersView barMembersView = new BarMembersView();
     private final AlertStatusPanel alertStatusPanel = new AlertStatusPanel();
 
     public MainFrame(MessagePublisher messagePublisher) {
@@ -30,6 +35,7 @@ public class MainFrame extends JFrame {
 
         cardContainer.add(loginView, CARD_LOGIN);
         cardContainer.add(posMainView, CARD_POS);
+        cardContainer.add(barMembersView, CARD_MEMBERS);
 
         setLayout(new BorderLayout());
         add(cardContainer, BorderLayout.CENTER);
@@ -40,17 +46,5 @@ public class MainFrame extends JFrame {
 
     public void showScreen(String cardName) {
         cardLayout.show(cardContainer, cardName);
-    }
-
-    public LoginView getLoginView() {
-        return loginView;
-    }
-
-    public PosMainView getPosMainView() {
-        return posMainView;
-    }
-
-    public AlertStatusPanel getAlertStatusPanel() {
-        return alertStatusPanel;
     }
 }

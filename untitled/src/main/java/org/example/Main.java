@@ -5,6 +5,7 @@ import org.example.config.DatabaseConfig;
 import org.example.config.DatabaseSeeder;
 import org.example.dao.ArticleDAO;
 import org.example.dao.CategoryDAO;
+import org.example.dao.MemberDAO;
 import org.example.dao.SaleDAO;
 import org.example.dao.UserDAO;
 import org.example.mvc.controller.AuthController;
@@ -27,6 +28,7 @@ public class Main {
             CategoryDAO categoryDAO = new CategoryDAO(messageGenerator);
             ArticleDAO articleDAO = new ArticleDAO(messageGenerator);
             UserDAO userDAO = new UserDAO(messageGenerator);
+            MemberDAO memberDAO = new MemberDAO(messageGenerator);
             SaleDAO saleDAO = new SaleDAO(messageGenerator, articleDAO);
 
             MainFrame mainFrame = new MainFrame(messageSubject);
@@ -41,6 +43,7 @@ public class Main {
 
             new AuthController(
                     userDAO,
+                    memberDAO,
                     mainFrame,
                     messageGenerator,
                     posController::onUserLoggedIn,

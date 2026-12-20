@@ -10,12 +10,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.stream.Collectors;
 
 public class DatabaseConfig {
     private static final String DB_DIR = "data";
+    private static final String DRINK_IMAGES_DIR = "data/images/drinks";
     private static final String DB_URL = "jdbc:sqlite:data/bar_pos.db";
     private static final String SCHEMA_RESOURCE = "/schema.sql";
 
@@ -42,20 +45,43 @@ public class DatabaseConfig {
                     stmt.execute(trimmed);
                 }
             }
+            ensureArticleImageColumn(conn);
             conn.commit();
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to initialize SQLite database", e);
         }
     }
 
+    private static void ensureArticleImageColumn(Connection conn) throws SQLException {
+        boolean hasImagePath = false;
+        try (PreparedStatement ps = conn.prepareStatement("PRAGMA table_info(articles);");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                if ("image_path".equalsIgnoreCase(rs.getString("name"))) {
+                    hasImagePath = true;
+                    break;
+                }
+            }
+        }
+        if (!hasImagePath) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("ALTER TABLE articles ADD COLUMN image_path TEXT;");
+            }
+        }
+    }
+
     private static void ensureDataDirectoryExists() {
         try {
-            Path dir = Paths.get(DB_DIR);
-            if (!Files.exists(dir)) {
-                Files.createDirectories(dir);
+            Path dbDir = Paths.get(DB_DIR);
+            if (!Files.exists(dbDir)) {
+                Files.createDirectories(dbDir);
+            }
+            Path imagesDir = Paths.get(DRINK_IMAGES_DIR);
+            if (!Files.exists(imagesDir)) {
+                Files.createDirectories(imagesDir);
             }
         } catch (IOException e) {
-            throw new IllegalStateException("Could not create database directory: " + DB_DIR, e);
+            throw new IllegalStateException("Could not create data/images directories", e);
         }
     }
 

@@ -42,7 +42,40 @@ public class UserDAO {
         }
     }
 
+    public Optional<User> authenticateByPassword(String plainPassword) {
+        if (plainPassword == null || plainPassword.isBlank()) {
+            return Optional.empty();
+        }
+        String sql = "SELECT id, username, password_hash, role, active FROM users WHERE active = 1";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                String storedHash = rs.getString("password_hash");
+                if (BCrypt.checkpw(plainPassword, storedHash)) {
+                    return Optional.of(mapRow(rs));
+                }
+            }
+            return Optional.empty();
+        } catch (SQLException e) {
+            messageGenerator.error("Auth Error", "Failed to verify login.", e);
+            return Optional.empty();
+        }
+    }
+
+    public boolean isPasswordInUse(String plainPassword) {
+        return authenticateByPassword(plainPassword).isPresent();
+    }
+
     public Optional<User> createUser(String username, String plainPassword, Role role) {
+        if (isPasswordInUse(plainPassword)) {
+            messageGenerator.warning(
+                    "Duplicate Password",
+                    "Another active user already uses this password/PIN. Choose a unique one."
+            );
+            return Optional.empty();
+        }
+
         String sql = "INSERT INTO users (username, password_hash, role, active) VALUES (?, ?, ?, 1)";
         String hashed = BCrypt.hashpw(plainPassword, BCrypt.gensalt(10));
         try (Connection conn = DatabaseConfig.getConnection();

@@ -22,7 +22,7 @@ public class ArticleDAO {
     }
 
     public List<Article> findAllActive() {
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.active, "
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
@@ -42,7 +42,7 @@ public class ArticleDAO {
     }
 
     public Optional<Article> findById(long id) {
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.active, "
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
@@ -65,7 +65,7 @@ public class ArticleDAO {
         if (name == null || name.isBlank()) {
             return Optional.empty();
         }
-        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.active, "
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.image_path, a.active, "
                 + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
                 + "FROM articles a "
                 + "JOIN categories c ON a.category_id = c.id "
@@ -96,11 +96,13 @@ public class ArticleDAO {
         }
 
         String trimmedName = drink.getName().trim();
+        String normalizedPath = normalizeImagePath(drink.getImagePath());
         drink.setName(trimmedName);
+        drink.setImagePath(normalizedPath);
         drink.setActive(true);
 
-        String sql = "INSERT INTO articles (category_id, name, price, stock_qty, low_stock_threshold, active) "
-                + "VALUES (?, ?, ?, ?, ?, 1)";
+        String sql = "INSERT INTO articles (category_id, name, price, stock_qty, low_stock_threshold, image_path, active) "
+                + "VALUES (?, ?, ?, ?, ?, ?, 1)";
         try (Connection conn = DatabaseConfig.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             stmt.setLong(1, drink.getCategory().getId());
@@ -108,6 +110,7 @@ public class ArticleDAO {
             stmt.setDouble(3, drink.getPrice());
             stmt.setInt(4, drink.getStockQty());
             stmt.setInt(5, drink.getLowStockThreshold());
+            stmt.setString(6, normalizedPath);
 
             int affected = stmt.executeUpdate();
             if (affected == 0) {
@@ -143,6 +146,20 @@ public class ArticleDAO {
         }
     }
 
+    public boolean updateImagePath(long articleId, String imagePath) {
+        String normalizedPath = normalizeImagePath(imagePath);
+        String sql = "UPDATE articles SET image_path = ? WHERE id = ?";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, normalizedPath);
+            stmt.setLong(2, articleId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            messageGenerator.error("Database Error", "Failed to update image path for article ID " + articleId + ".", e);
+            return false;
+        }
+    }
+
     public boolean updateStock(long articleId, int newStockQty) {
         String sql = "UPDATE articles SET stock_qty = ? WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
@@ -168,6 +185,14 @@ public class ArticleDAO {
         }
     }
 
+    private String normalizeImagePath(String imagePath) {
+        if (imagePath == null) {
+            return null;
+        }
+        String trimmed = imagePath.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     private Article mapRow(ResultSet rs) throws SQLException {
         Category category = new Category(
                 rs.getLong("cat_id"),
@@ -180,6 +205,7 @@ public class ArticleDAO {
         drink.setPrice(rs.getDouble("price"));
         drink.setStockQty(rs.getInt("stock_qty"));
         drink.setLowStockThreshold(rs.getInt("low_stock_threshold"));
+        drink.setImagePath(rs.getString("image_path"));
         drink.setCategory(category);
         drink.setActive(rs.getInt("active") == 1);
         return drink;

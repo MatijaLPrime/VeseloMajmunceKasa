@@ -184,6 +184,58 @@ public class PosController {
             return;
         }
 
+        double total = 0.0;
+        int totalItems = 0;
+        StringBuilder lines = new StringBuilder();
+        lines.append("Waiter: ").append(activeUser.getUsername()).append("\n");
+        lines.append("--------------------------------------------------\n");
+        for (Map.Entry<Article, Integer> entry : currentTicket.entrySet()) {
+            Article article = entry.getKey();
+            int qty = entry.getValue();
+            double subtotal = article.getPrice() * qty;
+            total += subtotal;
+            totalItems += qty;
+            lines.append(String.format(
+                    "%2d x %-24s %8.2f%n",
+                    qty,
+                    article.getName(),
+                    subtotal
+            ));
+        }
+        lines.append("--------------------------------------------------\n");
+        lines.append(String.format("Items: %d   |   TOTAL: %.2f%n", totalItems, total));
+        lines.append("\nDouble-check everything above before charging.\nDo you want to complete this sale?");
+
+        JTextArea summaryArea = new JTextArea(lines.toString());
+        summaryArea.setEditable(false);
+        summaryArea.setOpaque(false);
+        summaryArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
+
+        JScrollPane scrollPane = new JScrollPane(summaryArea);
+        scrollPane.setPreferredSize(new Dimension(460, 260));
+        scrollPane.setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+
+        JPanel dialogContent = new JPanel(new BorderLayout(0, 10));
+        dialogContent.setPreferredSize(new Dimension(480, 310));
+
+        JLabel header = new JLabel("Review Order Before Completing Sale");
+        header.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 17));
+        dialogContent.add(header, BorderLayout.NORTH);
+        dialogContent.add(scrollPane, BorderLayout.CENTER);
+
+        Window owner = SwingUtilities.getWindowAncestor(posMainView);
+        int confirm = JOptionPane.showConfirmDialog(
+                owner,
+                dialogContent,
+                "Confirm Sale",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (confirm != JOptionPane.YES_OPTION) {
+            messageGenerator.info("Sale Cancelled", "Order was not completed.");
+            return;
+        }
+
         Optional<Long> saleId = saleDAO.recordSale(activeUser.getId(), currentTicket);
         if (saleId.isPresent()) {
             messageGenerator.info("Sale Completed", "Saved sale #" + saleId.get() + ".");

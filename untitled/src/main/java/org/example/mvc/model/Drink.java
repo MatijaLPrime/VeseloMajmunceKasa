@@ -13,6 +13,7 @@ public class Drink implements Article {
     private double price;
     private int stockQty;
     private int lowStockThreshold;
+    private String imagePath;
     private Category category;
     private Integer volumeMl;
     private boolean alcoholic;

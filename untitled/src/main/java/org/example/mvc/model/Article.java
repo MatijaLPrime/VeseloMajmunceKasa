@@ -7,6 +7,8 @@ public interface Article {
     int getStockQty();
     void setStockQty(int stockQty);
     int getLowStockThreshold();
+    String getImagePath();
+    void setImagePath(String imagePath);
     Category getCategory();
     boolean isActive();
     boolean isLowStock();

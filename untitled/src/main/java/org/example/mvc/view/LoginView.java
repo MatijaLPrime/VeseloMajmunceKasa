@@ -10,10 +10,8 @@ import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
-import javax.swing.JTextField;
 
 public class LoginView extends JPanel {
-    private final JTextField usernameField = new JTextField(16);
     private final JPasswordField passwordField = new JPasswordField(16);
     private final JButton loginButton = new JButton("Log In");
 
@@ -27,7 +25,6 @@ public class LoginView extends JPanel {
         ));
 
         Font inputFont = new Font(Font.SANS_SERIF, Font.PLAIN, 14);
-        usernameField.setFont(inputFont);
         passwordField.setFont(inputFont);
         loginButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
 
@@ -38,20 +35,13 @@ public class LoginView extends JPanel {
 
         gbc.gridx = 0;
         gbc.gridy = 0;
-        card.add(new JLabel("Username:"), gbc);
-
-        gbc.gridx = 1;
-        card.add(usernameField, gbc);
-
-        gbc.gridx = 0;
-        gbc.gridy = 1;
-        card.add(new JLabel("Password:"), gbc);
+        card.add(new JLabel("Password / PIN:"), gbc);
 
         gbc.gridx = 1;
         card.add(passwordField, gbc);
 
         gbc.gridx = 0;
-        gbc.gridy = 2;
+        gbc.gridy = 1;
         gbc.gridwidth = 2;
         gbc.fill = GridBagConstraints.NONE;
         gbc.anchor = GridBagConstraints.CENTER;
@@ -61,16 +51,11 @@ public class LoginView extends JPanel {
         add(card);
     }
 
-    public String getUsername() {
-        return usernameField.getText();
-    }
-
     public char[] getPassword() {
         return passwordField.getPassword();
     }
 
     public void clearInputs() {
-        usernameField.setText("");
         passwordField.setText("");
     }
 
