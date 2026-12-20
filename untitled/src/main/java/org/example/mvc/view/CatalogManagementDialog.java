@@ -17,6 +17,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 import org.example.mvc.model.Article;
 import org.example.mvc.model.Category;
@@ -48,6 +49,9 @@ public class CatalogManagementDialog extends JDialog {
             return false;
         }
     };
+
+    private final JTable articlesTable = new JTable(articlesModel);
+    private final JButton removeDrinkButton = new JButton("Remove Selected Drink");
 
     public CatalogManagementDialog(JFrame owner) {
         super(owner, "Menu & Inventory Setup", true);
@@ -127,11 +131,15 @@ public class CatalogManagementDialog extends JDialog {
         gbc.anchor = GridBagConstraints.EAST;
         form.add(addDrinkButton, gbc);
 
-        JTable table = new JTable(articlesModel);
-        table.setRowHeight(22);
+        articlesTable.setRowHeight(22);
+        articlesTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+
+        JPanel tableActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+        tableActions.add(removeDrinkButton);
 
         panel.add(form, BorderLayout.NORTH);
-        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        panel.add(new JScrollPane(articlesTable), BorderLayout.CENTER);
+        panel.add(tableActions, BorderLayout.SOUTH);
         return panel;
     }
 
@@ -193,11 +201,34 @@ public class CatalogManagementDialog extends JDialog {
         drinkThresholdField.setText("5");
     }
 
+    public Long getSelectedDrinkId() {
+        int viewRow = articlesTable.getSelectedRow();
+        if (viewRow < 0) {
+            return null;
+        }
+        int modelRow = articlesTable.convertRowIndexToModel(viewRow);
+        return (Long) articlesModel.getValueAt(modelRow, 0);
+    }
+
+    public String getSelectedDrinkName() {
+        int viewRow = articlesTable.getSelectedRow();
+        if (viewRow < 0) {
+            return null;
+        }
+        int modelRow = articlesTable.convertRowIndexToModel(viewRow);
+        Object val = articlesModel.getValueAt(modelRow, 1);
+        return val != null ? val.toString() : "";
+    }
+
     public JButton getAddCategoryButton() {
         return addCategoryButton;
     }
 
     public JButton getAddDrinkButton() {
         return addDrinkButton;
+    }
+
+    public JButton getRemoveDrinkButton() {
+        return removeDrinkButton;
     }
 }

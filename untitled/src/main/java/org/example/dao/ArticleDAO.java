@@ -61,6 +61,30 @@ public class ArticleDAO {
         return Optional.empty();
     }
 
+    public Optional<Article> findByName(String name) {
+        if (name == null || name.isBlank()) {
+            return Optional.empty();
+        }
+        String sql = "SELECT a.id, a.name, a.price, a.stock_qty, a.low_stock_threshold, a.active, "
+                + "c.id AS cat_id, c.name AS cat_name, c.active AS cat_active "
+                + "FROM articles a "
+                + "JOIN categories c ON a.category_id = c.id "
+                + "WHERE LOWER(TRIM(a.name)) = LOWER(TRIM(?)) "
+                + "LIMIT 1";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setString(1, name.trim());
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapRow(rs));
+                }
+            }
+        } catch (SQLException e) {
+            messageGenerator.error("Database Error", "Failed to look up drink '" + name + "'.", e);
+        }
+        return Optional.empty();
+    }
+
     public Optional<Article> insertDrink(Drink drink) {
         if (drink == null || drink.getCategory() == null || drink.getName() == null || drink.getName().isBlank()) {
             messageGenerator.warning("Validation", "Select a category and enter a drink name.");
@@ -102,6 +126,23 @@ public class ArticleDAO {
         return Optional.empty();
     }
 
+    public boolean reactivateDrink(long articleId, long categoryId, double price, int stockQty, int lowStockThreshold) {
+        String sql = "UPDATE articles SET category_id = ?, price = ?, stock_qty = ?, low_stock_threshold = ?, active = 1 "
+                + "WHERE id = ?";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, categoryId);
+            stmt.setDouble(2, price);
+            stmt.setInt(3, stockQty);
+            stmt.setInt(4, lowStockThreshold);
+            stmt.setLong(5, articleId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            messageGenerator.error("Database Error", "Failed to reactivate drink.", e);
+            return false;
+        }
+    }
+
     public boolean updateStock(long articleId, int newStockQty) {
         String sql = "UPDATE articles SET stock_qty = ? WHERE id = ?";
         try (Connection conn = DatabaseConfig.getConnection();
@@ -111,6 +152,18 @@ public class ArticleDAO {
             return stmt.executeUpdate() > 0;
         } catch (SQLException e) {
             messageGenerator.error("Database Error", "Failed to update stock for article ID " + articleId + ".", e);
+            return false;
+        }
+    }
+
+    public boolean deactivate(long articleId) {
+        String sql = "UPDATE articles SET active = 0 WHERE id = ?";
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setLong(1, articleId);
+            return stmt.executeUpdate() > 0;
+        } catch (SQLException e) {
+            messageGenerator.error("Database Error", "Failed to remove drink from menu.", e);
             return false;
         }
     }

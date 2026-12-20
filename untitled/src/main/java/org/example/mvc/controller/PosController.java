@@ -1,6 +1,8 @@
 package org.example.mvc.controller;
 
 import java.awt.*;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,12 +52,40 @@ public class PosController {
 
     private void bindEvents() {
         posMainView.getCategoryFilter().addActionListener(e -> refreshArticlesView());
-        posMainView.getAddToTicketButton().addActionListener(e -> addSelectedDrinkToTicket());
-        posMainView.getRemoveItemButton().addActionListener(e -> removeSelectedTicketItem());
         posMainView.getCompleteSaleButton().addActionListener(e -> completeSale());
         posMainView.getRestockButton().addActionListener(e -> restockSelectedDrink());
         posMainView.getManageMenuButton().addActionListener(e -> openCatalogManager());
-        posMainView.getManageUsersButton().addActionListener(e-> openUserManager());
+        posMainView.getManageUsersButton().addActionListener(e -> openUserManager());
+
+        posMainView.getDrinksTable().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+                    int viewRow = posMainView.getDrinksTable().rowAtPoint(e.getPoint());
+                    if (viewRow >= 0) {
+                        posMainView.getDrinksTable().setRowSelectionInterval(viewRow, viewRow);
+                        int modelRow = posMainView.getDrinksTable().convertRowIndexToModel(viewRow);
+                        Long drinkId = ((Number) posMainView.getDrinksModel().getValueAt(modelRow, 0)).longValue();
+                        addDrinkById(drinkId);
+                    }
+                }
+            }
+        });
+
+        posMainView.getTicketTable().addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+                    int viewRow = posMainView.getTicketTable().rowAtPoint(e.getPoint());
+                    if (viewRow >= 0) {
+                        posMainView.getTicketTable().setRowSelectionInterval(viewRow, viewRow);
+                        int modelRow = posMainView.getTicketTable().convertRowIndexToModel(viewRow);
+                        Long itemId = ((Number) posMainView.getTicketModel().getValueAt(modelRow, 0)).longValue();
+                        removeTicketItemById(itemId);
+                    }
+                }
+            }
+        });
     }
 
     public void onUserLoggedIn(User user) {
@@ -95,10 +125,8 @@ public class PosController {
         posMainView.setArticles(filtered);
     }
 
-    private void addSelectedDrinkToTicket() {
-        Long drinkId = posMainView.getSelectedDrinkId();
+    private void addDrinkById(Long drinkId) {
         if (drinkId == null) {
-            messageGenerator.warning("No Selection", "Select a drink from the list first.");
             return;
         }
 
@@ -122,17 +150,14 @@ public class PosController {
         refreshTicketView();
     }
 
-    private void removeSelectedTicketItem() {
-        Long itemId = posMainView.getSelectedTicketItemId();
+    private void removeTicketItemById(Long itemId) {
         if (itemId == null) {
-            messageGenerator.warning("No Selection", "Select an item in the current order to remove.");
             return;
         }
 
-        long targetId = itemId;
         Article target = null;
         for (Article article : currentTicket.keySet()) {
-            if (article.getId() == targetId) {
+            if (article.getId() == itemId) {
                 target = article;
                 break;
             }
@@ -193,7 +218,7 @@ public class PosController {
         );
 
         if (input == null) {
-            return; // User cancelled or closed dialog
+            return;
         }
 
         String trimmed = input.trim();
@@ -278,10 +303,48 @@ public class PosController {
         dialog.getAddDrinkButton().addActionListener(e -> {
             try {
                 Category category = dialog.getSelectedDrinkCategory();
-                String name = dialog.getDrinkName();
+                String name = dialog.getDrinkName() != null ? dialog.getDrinkName().trim() : "";
+                if (name.isEmpty()) {
+                    messageGenerator.warning("Invalid Input", "Enter a drink name.");
+                    return;
+                }
+                if (category == null) {
+                    messageGenerator.warning("Invalid Input", "Select a category.");
+                    return;
+                }
+
                 double price = Double.parseDouble(dialog.getDrinkPriceText().trim());
                 int stock = Integer.parseInt(dialog.getDrinkStockText().trim());
                 int threshold = Integer.parseInt(dialog.getDrinkThresholdText().trim());
+
+                if (price < 0 || stock < 0 || threshold < 0) {
+                    messageGenerator.warning("Invalid Input", "Price, stock, and low-stock alert cannot be negative.");
+                    return;
+                }
+
+                Optional<Article> existingOpt = articleDAO.findByName(name);
+                if (existingOpt.isPresent()) {
+                    Article existing = existingOpt.get();
+                    if (existing.isActive()) {
+                        messageGenerator.error(
+                                "Drink Already Exists",
+                                "A drink named \"" + existing.getName() + "\" is already active on the menu.",
+                                null
+                        );
+                        return;
+                    }
+
+                    if (articleDAO.reactivateDrink(existing.getId(), category.getId(), price, stock, threshold)) {
+                        dialog.clearDrinkInputs();
+                        dialog.setArticles(articleDAO.findAllActive());
+                        loadCatalog();
+                        messageGenerator.info(
+                                "Drink Reactivated",
+                                "Reactivated \"" + existing.getName() + "\" on the menu."
+                        );
+                    }
+                    return;
+                }
 
                 Drink drink = new Drink();
                 drink.setCategory(category);
@@ -301,6 +364,34 @@ public class PosController {
                         "Invalid Input",
                         "Enter valid numbers for price, initial stock, and low-stock alert."
                 );
+            }
+        });
+
+        dialog.getRemoveDrinkButton().addActionListener(e -> {
+            Long selectedId = dialog.getSelectedDrinkId();
+            if (selectedId == null) {
+                messageGenerator.warning("No Selection", "Select a drink from the table to remove.");
+                return;
+            }
+
+            String drinkName = dialog.getSelectedDrinkName();
+            int confirm = JOptionPane.showConfirmDialog(
+                    dialog,
+                    "Remove \"" + drinkName + "\" from the active menu?",
+                    "Confirm Drink Removal",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+            if (confirm != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            if (articleDAO.deactivate(selectedId)) {
+                currentTicket.entrySet().removeIf(entry -> entry.getKey().getId() == selectedId);
+                refreshTicketView();
+                dialog.setArticles(articleDAO.findAllActive());
+                loadCatalog();
+                messageGenerator.info("Drink Removed", "Removed \"" + drinkName + "\" from the menu.");
             }
         });
 
