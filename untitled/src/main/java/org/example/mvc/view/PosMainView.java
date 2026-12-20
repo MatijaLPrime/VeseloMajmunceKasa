@@ -3,19 +3,28 @@ package org.example.mvc.view;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.Image;
+import java.awt.GridLayout;
 import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -24,16 +33,31 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTable;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableColumn;
+import javax.swing.table.TableColumnModel;
 import lombok.Getter;
 import org.example.mvc.model.Article;
 import org.example.mvc.model.Category;
+import org.example.mvc.model.Role;
 import org.example.mvc.model.User;
 
 @Getter
 public class PosMainView extends JPanel {
     private static final int THUMB_SIZE = 44;
+    private static final int CARD_IMAGE_SIZE = 124;
+    private static final int CARD_MIN_WIDTH = 165;
+    private static final int COL_ID = 0;
+    private static final int COL_PIC = 1;
+    private static final int COL_DRINK = 2;
+    private static final int COL_CATEGORY = 3;
+    private static final int COL_PRICE = 4;
+    private static final int COL_STOCK = 5;
+    private static final int COL_STATUS = 6;
     private static final Path DRINK_IMAGES_DIR = Paths.get("data", "images", "drinks");
 
     private final JComboBox<String> categoryFilter = new JComboBox<>();
@@ -47,10 +71,17 @@ public class PosMainView extends JPanel {
 
         @Override
         public Class<?> getColumnClass(int columnIndex) {
-            return columnIndex == 1 ? ImageIcon.class : Object.class;
+            return columnIndex == COL_PIC ? ImageIcon.class : Object.class;
         }
     };
     private final JTable drinksTable = new JTable(drinksModel);
+    private final JScrollPane drinksTableScrollPane = new JScrollPane(drinksTable);
+    private final List<TableColumn> allDrinkColumns = new ArrayList<>();
+
+    private final JPanel galleryGridPanel = new JPanel(new GridLayout(0, 3, 10, 10));
+    private final JPanel galleryWrapperPanel = new JPanel(new BorderLayout());
+    private final JScrollPane galleryScrollPane = new JScrollPane(galleryWrapperPanel);
+    private final JPanel catalogContentPanel = new JPanel(new BorderLayout());
 
     private final DefaultTableModel ticketModel = new DefaultTableModel(
             new Object[]{"ID", "Item", "Qty", "Unit", "Subtotal"}, 0
@@ -64,16 +95,21 @@ public class PosMainView extends JPanel {
 
     private final JLabel totalLabel = new JLabel("Total: 0.00");
     private final JLabel loggedInUserLabel = new JLabel("Not signed in");
-    private final JButton addToTicketButton = new JButton("Add to Ticket");
-    private final JButton removeItemButton = new JButton("Remove");
     private final JButton completeSaleButton = new JButton("Complete Sale");
     private final JButton restockButton = new JButton("Restock");
     private final JButton manageMenuButton = new JButton("Manage Menu");
     private final JButton logoutButton = new JButton("Logout");
     private final JButton manageUsersButton = new JButton("Manage Users");
 
-    private final Map<String, ImageIcon> iconCache = new HashMap<>();
-    private final ImageIcon placeholderIcon = createPlaceholderIcon();
+    private final Map<String, ImageIcon> thumbCache = new HashMap<>();
+    private final Map<String, ImageIcon> cardIconCache = new HashMap<>();
+    private final ImageIcon thumbPlaceholder = createPlaceholderIcon(THUMB_SIZE, "NO IMG", 10);
+    private final ImageIcon cardPlaceholder = createPlaceholderIcon(CARD_IMAGE_SIZE, "NO IMAGE", 13);
+
+    private List<Article> currentArticles = List.of();
+    private boolean isAdminView = false;
+    private Long selectedDrinkId;
+    private Consumer<Long> onDrinkClickListener;
 
     public PosMainView() {
         setLayout(new BorderLayout(6, 6));
@@ -86,9 +122,13 @@ public class PosMainView extends JPanel {
                 buildCatalogPanel(),
                 buildTicketPanel()
         );
-        splitPane.setResizeWeight(0.58);
-        splitPane.setDividerLocation(560);
+        splitPane.setResizeWeight(0.62);
+        splitPane.setDividerLocation(620);
         add(splitPane, BorderLayout.CENTER);
+    }
+
+    public void setOnDrinkClickListener(Consumer<Long> listener) {
+        this.onDrinkClickListener = listener;
     }
 
     private JPanel buildTopBar() {
@@ -114,18 +154,152 @@ public class PosMainView extends JPanel {
     private JPanel buildCatalogPanel() {
         JPanel panel = new JPanel(new BorderLayout(4, 4));
         panel.setBorder(BorderFactory.createTitledBorder("Drinks"));
+
         drinksTable.setRowHeight(52);
         drinksTable.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
         drinksTable.setDefaultRenderer(Object.class, createStockHighlightRenderer());
         drinksTable.setDefaultRenderer(ImageIcon.class, createIconHighlightRenderer());
-        drinksTable.getColumnModel().getColumn(1).setPreferredWidth(60);
-        drinksTable.getColumnModel().getColumn(1).setMaxWidth(72);
-        panel.add(new JScrollPane(drinksTable), BorderLayout.CENTER);
 
-        JPanel bottom = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        bottom.add(addToTicketButton);
-        panel.add(bottom, BorderLayout.SOUTH);
+        TableColumnModel columnModel = drinksTable.getColumnModel();
+        for (int i = 0; i < columnModel.getColumnCount(); i++) {
+            allDrinkColumns.add(columnModel.getColumn(i));
+        }
+        configureDrinkColumns(false);
+
+        galleryGridPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        galleryWrapperPanel.add(galleryGridPanel, BorderLayout.NORTH);
+        galleryScrollPane.getVerticalScrollBar().setUnitIncrement(18);
+        galleryScrollPane.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                updateGalleryColumns();
+            }
+        });
+
+        updateCatalogViewMode();
+        panel.add(catalogContentPanel, BorderLayout.CENTER);
         return panel;
+    }
+
+    private void updateCatalogViewMode() {
+        catalogContentPanel.removeAll();
+        if (isAdminView) {
+            catalogContentPanel.add(drinksTableScrollPane, BorderLayout.CENTER);
+        } else {
+            catalogContentPanel.add(galleryScrollPane, BorderLayout.CENTER);
+            updateGalleryColumns();
+        }
+        catalogContentPanel.revalidate();
+        catalogContentPanel.repaint();
+    }
+
+    private void updateGalleryColumns() {
+        int viewportWidth = galleryScrollPane.getViewport().getWidth();
+        if (viewportWidth <= 0) {
+            return;
+        }
+        int cols = Math.max(1, (viewportWidth - 16) / CARD_MIN_WIDTH);
+        GridLayout layout = (GridLayout) galleryGridPanel.getLayout();
+        if (layout.getColumns() != cols) {
+            layout.setColumns(cols);
+            galleryGridPanel.revalidate();
+        }
+    }
+
+    private void rebuildGalleryCards() {
+        if (isAdminView) {
+            return;
+        }
+        galleryGridPanel.removeAll();
+        for (Article article : currentArticles) {
+            galleryGridPanel.add(createDrinkCard(article));
+        }
+        updateGalleryColumns();
+        galleryGridPanel.revalidate();
+        galleryGridPanel.repaint();
+    }
+
+    private JPanel createDrinkCard(Article article) {
+        boolean isSelected = selectedDrinkId != null && selectedDrinkId.equals(article.getId());
+
+        Color bg = Color.WHITE;
+        Color borderColor = isSelected ? new Color(37, 99, 235) : new Color(214, 219, 226);
+
+        JPanel card = new JPanel(new BorderLayout(0, 6));
+        card.setBackground(bg);
+        Border outer = BorderFactory.createLineBorder(borderColor, isSelected ? 2 : 1, true);
+        Border inner = BorderFactory.createEmptyBorder(8, 8, 8, 8);
+        card.setBorder(BorderFactory.createCompoundBorder(outer, inner));
+        card.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+        JLabel imageLabel = new JLabel(resolveCardIcon(article.getImagePath()), SwingConstants.CENTER);
+        imageLabel.setPreferredSize(new Dimension(CARD_IMAGE_SIZE, CARD_IMAGE_SIZE));
+        card.add(imageLabel, BorderLayout.CENTER);
+
+        JPanel infoPanel = new JPanel();
+        infoPanel.setLayout(new BoxLayout(infoPanel, BoxLayout.Y_AXIS));
+        infoPanel.setOpaque(false);
+
+        JLabel nameLabel = new JLabel(article.getName(), SwingConstants.CENTER);
+        nameLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        nameLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        nameLabel.setForeground(new Color(24, 24, 27));
+
+        JLabel priceLabel = new JLabel(String.format("%.2f", article.getPrice()), SwingConstants.CENTER);
+        priceLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        priceLabel.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
+        priceLabel.setForeground(new Color(63, 63, 70));
+
+        infoPanel.add(nameLabel);
+        infoPanel.add(priceLabel);
+        card.add(infoPanel, BorderLayout.SOUTH);
+
+        MouseAdapter clickHandler = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() == 1 && SwingUtilities.isLeftMouseButton(e)) {
+                    selectedDrinkId = article.getId();
+                    rebuildGalleryCards();
+                    if (onDrinkClickListener != null) {
+                        onDrinkClickListener.accept(article.getId());
+                    }
+                }
+            }
+        };
+        attachClickListenerRecursive(card, clickHandler);
+        return card;
+    }
+
+    private void attachClickListenerRecursive(Component comp, MouseAdapter listener) {
+        comp.addMouseListener(listener);
+        if (comp instanceof JPanel) {
+            for (Component child : ((JPanel) comp).getComponents()) {
+                attachClickListenerRecursive(child, listener);
+            }
+        }
+    }
+
+    private void configureDrinkColumns(boolean fullDetails) {
+        TableColumnModel columnModel = drinksTable.getColumnModel();
+        while (columnModel.getColumnCount() > 0) {
+            columnModel.removeColumn(columnModel.getColumn(0));
+        }
+
+        if (fullDetails) {
+            for (TableColumn col : allDrinkColumns) {
+                columnModel.addColumn(col);
+            }
+            TableColumn picCol = columnModel.getColumn(COL_PIC);
+            picCol.setPreferredWidth(60);
+            picCol.setMaxWidth(72);
+        } else {
+            TableColumn picCol = allDrinkColumns.get(COL_PIC);
+            picCol.setPreferredWidth(64);
+            picCol.setMaxWidth(76);
+            columnModel.addColumn(picCol);
+            columnModel.addColumn(allDrinkColumns.get(COL_DRINK));
+            columnModel.addColumn(allDrinkColumns.get(COL_PRICE));
+        }
     }
 
     private DefaultTableCellRenderer createStockHighlightRenderer() {
@@ -181,7 +355,7 @@ public class PosMainView extends JPanel {
                         table, "", isSelected, hasFocus, row, column
                 );
                 label.setHorizontalAlignment(JLabel.CENTER);
-                label.setIcon(value instanceof ImageIcon ? (ImageIcon) value : placeholderIcon);
+                label.setIcon(value instanceof ImageIcon ? (ImageIcon) value : thumbPlaceholder);
                 applyStockColors(label, table, row, isSelected, defaultBg, defaultFg, selectedBg, selectedFg, outBg, outFg, lowStockBg, lowStockFg);
                 return label;
             }
@@ -208,7 +382,7 @@ public class PosMainView extends JPanel {
             return;
         }
         int modelRow = table.convertRowIndexToModel(row);
-        Object statusObj = table.getModel().getValueAt(modelRow, 6);
+        Object statusObj = table.getModel().getValueAt(modelRow, COL_STATUS);
         String status = statusObj != null ? statusObj.toString() : "";
 
         if ("OUT".equals(status)) {
@@ -224,12 +398,25 @@ public class PosMainView extends JPanel {
     }
 
     private ImageIcon resolveThumbnail(String imagePath) {
+        return resolveScaledIcon(imagePath, THUMB_SIZE, thumbCache, thumbPlaceholder);
+    }
+
+    private ImageIcon resolveCardIcon(String imagePath) {
+        return resolveScaledIcon(imagePath, CARD_IMAGE_SIZE, cardIconCache, cardPlaceholder);
+    }
+
+    private ImageIcon resolveScaledIcon(
+            String imagePath,
+            int targetSize,
+            Map<String, ImageIcon> cache,
+            ImageIcon fallback
+    ) {
         if (imagePath == null || imagePath.isBlank()) {
-            return placeholderIcon;
+            return fallback;
         }
         String key = imagePath.trim();
-        if (iconCache.containsKey(key)) {
-            return iconCache.get(key);
+        if (cache.containsKey(key)) {
+            return cache.get(key);
         }
 
         Path candidate = Paths.get(key);
@@ -237,37 +424,46 @@ public class PosMainView extends JPanel {
             candidate = DRINK_IMAGES_DIR.resolve(key);
         }
         if (!Files.exists(candidate) || !Files.isRegularFile(candidate)) {
-            iconCache.put(key, placeholderIcon);
-            return placeholderIcon;
+            cache.put(key, fallback);
+            return fallback;
         }
 
         ImageIcon raw = new ImageIcon(candidate.toAbsolutePath().toString());
-        if (raw.getIconWidth() <= 0 || raw.getIconHeight() <= 0) {
-            iconCache.put(key, placeholderIcon);
-            return placeholderIcon;
+        int rawW = raw.getIconWidth();
+        int rawH = raw.getIconHeight();
+        if (rawW <= 0 || rawH <= 0) {
+            cache.put(key, fallback);
+            return fallback;
         }
 
-        BufferedImage scaled = new BufferedImage(THUMB_SIZE, THUMB_SIZE, BufferedImage.TYPE_INT_ARGB);
+        double scale = Math.min((double) targetSize / rawW, (double) targetSize / rawH);
+        int drawW = Math.max(1, (int) Math.round(rawW * scale));
+        int drawH = Math.max(1, (int) Math.round(rawH * scale));
+        int x = (targetSize - drawW) / 2;
+        int y = (targetSize - drawH) / 2;
+
+        BufferedImage scaled = new BufferedImage(targetSize, targetSize, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = scaled.createGraphics();
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g2.drawImage(raw.getImage(), 0, 0, THUMB_SIZE, THUMB_SIZE, null);
+        g2.drawImage(raw.getImage(), x, y, drawW, drawH, null);
         g2.dispose();
 
         ImageIcon icon = new ImageIcon(scaled);
-        iconCache.put(key, icon);
+        cache.put(key, icon);
         return icon;
     }
 
-    private ImageIcon createPlaceholderIcon() {
-        BufferedImage img = new BufferedImage(THUMB_SIZE, THUMB_SIZE, BufferedImage.TYPE_INT_ARGB);
+    private ImageIcon createPlaceholderIcon(int size, String text, int fontSize) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = img.createGraphics();
         g2.setColor(new Color(235, 238, 242));
-        g2.fillRect(0, 0, THUMB_SIZE, THUMB_SIZE);
+        g2.fillRect(0, 0, size, size);
         g2.setColor(new Color(170, 178, 188));
-        g2.drawRect(0, 0, THUMB_SIZE - 1, THUMB_SIZE - 1);
-        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+        g2.drawRect(0, 0, size - 1, size - 1);
+        g2.setFont(new Font(Font.SANS_SERIF, Font.BOLD, fontSize));
         g2.setColor(new Color(110, 118, 128));
-        g2.drawString("NO IMG", 6, 26);
+        int textWidth = g2.getFontMetrics().stringWidth(text);
+        g2.drawString(text, Math.max(4, (size - textWidth) / 2), size / 2 + fontSize / 3);
         g2.dispose();
         return new ImageIcon(img);
     }
@@ -285,7 +481,6 @@ public class PosMainView extends JPanel {
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
         completeSaleButton.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 14));
-        buttons.add(removeItemButton);
         buttons.add(completeSaleButton);
         footer.add(buttons, BorderLayout.SOUTH);
 
@@ -306,7 +501,10 @@ public class PosMainView extends JPanel {
     }
 
     public void setArticles(List<Article> articles) {
-        iconCache.clear();
+        currentArticles = List.copyOf(articles);
+        thumbCache.clear();
+        cardIconCache.clear();
+
         drinksModel.setRowCount(0);
         for (Article a : articles) {
             String status = a.getStockQty() <= 0
@@ -322,14 +520,23 @@ public class PosMainView extends JPanel {
                     status
             });
         }
+        rebuildGalleryCards();
     }
 
     public void applyRolePermissions(User user) {
         boolean canManageInventory = user != null && user.canManageInventory();
         boolean canManageUsers = user != null && user.canManageUsers();
+        isAdminView = user != null && user.getRole() == Role.ADMIN;
+
         manageMenuButton.setVisible(canManageInventory);
         restockButton.setVisible(canManageInventory);
         manageUsersButton.setVisible(canManageUsers);
+
+        configureDrinkColumns(isAdminView);
+        updateCatalogViewMode();
+        if (!isAdminView) {
+            rebuildGalleryCards();
+        }
 
         if (user != null) {
             loggedInUserLabel.setText("User: " + user.getUsername() + " (" + user.getRole().name() + ")");
@@ -345,12 +552,20 @@ public class PosMainView extends JPanel {
 
     public Long getSelectedDrinkId() {
         int row = drinksTable.getSelectedRow();
-        return row >= 0 ? (Long) drinksModel.getValueAt(row, 0) : null;
+        if (row >= 0) {
+            int modelRow = drinksTable.convertRowIndexToModel(row);
+            return ((Number) drinksModel.getValueAt(modelRow, COL_ID)).longValue();
+        }
+        return selectedDrinkId;
     }
 
     public Long getSelectedTicketItemId() {
         int row = ticketTable.getSelectedRow();
-        return row >= 0 ? (Long) ticketModel.getValueAt(row, 0) : null;
+        if (row < 0) {
+            return null;
+        }
+        int modelRow = ticketTable.convertRowIndexToModel(row);
+        return ((Number) ticketModel.getValueAt(modelRow, 0)).longValue();
     }
 
     public void setTotal(double total) {

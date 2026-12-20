@@ -58,6 +58,7 @@ public class PosController {
     }
 
     private void bindEvents() {
+        posMainView.setOnDrinkClickListener(this::addDrinkById);
         posMainView.getCategoryFilter().addActionListener(e -> refreshArticlesView());
         posMainView.getCompleteSaleButton().addActionListener(e -> completeSale());
         posMainView.getRestockButton().addActionListener(e -> restockSelectedDrink());
