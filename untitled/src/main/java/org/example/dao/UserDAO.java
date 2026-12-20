@@ -5,6 +5,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.example.config.DatabaseConfig;
 import org.example.mvc.model.AdminUser;
@@ -19,6 +21,21 @@ public class UserDAO {
 
     public UserDAO(MessageGenerator messageGenerator) {
         this.messageGenerator = messageGenerator;
+    }
+
+    public List<User> findAllUsers() {
+        String sql = "SELECT id, username, password_hash, role, active FROM users ORDER BY username ASC";
+        List<User> users = new ArrayList<>();
+        try (Connection conn = DatabaseConfig.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                users.add(mapRow(rs));
+            }
+        } catch (SQLException e) {
+            messageGenerator.error("Database Error", "Failed to load users.", e);
+        }
+        return users;
     }
 
     public Optional<User> authenticate(String username, String plainPassword) {

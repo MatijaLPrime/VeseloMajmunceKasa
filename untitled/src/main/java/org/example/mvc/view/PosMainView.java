@@ -96,6 +96,7 @@ public class PosMainView extends JPanel {
     private final JLabel totalLabel = new JLabel("Total: 0.00");
     private final JLabel loggedInUserLabel = new JLabel("Not signed in");
     private final JButton completeSaleButton = new JButton("Complete Sale");
+    private final JButton presekButton = new JButton("Presek");
     private final JButton restockButton = new JButton("Restock");
     private final JButton manageMenuButton = new JButton("Manage Menu");
     private final JButton logoutButton = new JButton("Logout");
@@ -141,6 +142,7 @@ public class PosMainView extends JPanel {
         JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
         loggedInUserLabel.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
         actionPanel.add(loggedInUserLabel);
+        actionPanel.add(presekButton);
         actionPanel.add(manageMenuButton);
         actionPanel.add(manageUsersButton);
         actionPanel.add(restockButton);
@@ -528,6 +530,7 @@ public class PosMainView extends JPanel {
         boolean canManageUsers = user != null && user.canManageUsers();
         isAdminView = user != null && user.getRole() == Role.ADMIN;
 
+        presekButton.setVisible(isAdminView);
         manageMenuButton.setVisible(canManageInventory);
         restockButton.setVisible(canManageInventory);
         manageUsersButton.setVisible(canManageUsers);

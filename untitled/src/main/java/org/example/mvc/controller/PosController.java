@@ -22,6 +22,7 @@ import org.example.dao.UserDAO;
 import org.example.mvc.model.*;
 import org.example.mvc.view.CatalogManagementDialog;
 import org.example.mvc.view.PosMainView;
+import org.example.mvc.view.PresekDialog;
 import org.example.mvc.view.UserManagementDialog;
 import org.example.observer.MessageGenerator;
 
@@ -61,6 +62,7 @@ public class PosController {
         posMainView.setOnDrinkClickListener(this::addDrinkById);
         posMainView.getCategoryFilter().addActionListener(e -> refreshArticlesView());
         posMainView.getCompleteSaleButton().addActionListener(e -> completeSale());
+        posMainView.getPresekButton().addActionListener(e -> openPresekDialog());
         posMainView.getRestockButton().addActionListener(e -> restockSelectedDrink());
         posMainView.getManageMenuButton().addActionListener(e -> openCatalogManager());
         posMainView.getManageUsersButton().addActionListener(e -> openUserManager());
@@ -250,6 +252,20 @@ public class PosController {
             clearTicket();
             loadCatalog();
         }
+    }
+
+    private void openPresekDialog() {
+        if (activeUser == null || activeUser.getRole() != Role.ADMIN) {
+            messageGenerator.warning("Permission Denied", "Only an admin can view the sales presek.");
+            return;
+        }
+
+        JFrame owner = (JFrame) SwingUtilities.getWindowAncestor(posMainView);
+        List<User> users = userDAO.findAllUsers();
+        List<Article> articles = articleDAO.findAll();
+
+        PresekDialog dialog = new PresekDialog(owner, users, articles, saleDAO::getPresekReport);
+        dialog.setVisible(true);
     }
 
     private void restockSelectedDrink() {
